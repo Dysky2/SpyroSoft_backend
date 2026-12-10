@@ -192,3 +192,33 @@ for validation errors, an `errors` map (field → message):
   out of the box, and `code` lets the frontend show its own message per error without parsing text.
   Existing codes are never renamed, because the frontend depends on them.
 - **Validation errors list every invalid field in `errors`**, so the form can highlight each one.
+
+### Reservations
+
+- **No login, an anonymous client id instead.** The frontend generates a UUID, keeps it in
+  localStorage and sends it in the `X-Client-Id` header. The task does not require accounts, and this
+  is enough to show "my reservations". Cost: clearing the browser data loses access to them.
+- **Reservation id is a UUID**, not a number, so nobody can guess someone else's reservation id.
+- **Cancelling changes the status to `CANCELLED` instead of deleting the row.** The history stays and
+  the slot becomes free again. Cost: queries must filter by status.
+- **The end of a reservation is exclusive**, so 10:00–12:00 and 12:00–14:00 do not collide.
+- **Overlaps are blocked in two places.** The service checks for a conflict first and returns a clear
+  `409`. The database also has an exclusion constraint (`ex_reservation_no_overlap`) on active
+  reservations of the same charger, so two requests sent at the same moment cannot both succeed.
+- **Someone else's reservation gives `404`, not `403`**, so the API does not reveal that it exists.
+- **Five chargers in British cities**, because the energy data covers the British grid.
+  The location does not affect calculations: the mix is the same for the whole grid.
+
+### Project structure and hosting
+
+- **Two repositories: backend and frontend.** Each can be built, tested and deployed on its own,
+  with its own CI and Docker image. The only link between them is the HTTP API described above.
+  Cost: an API change has to be made in both repositories.
+- **Packages by feature** (`energy`, `charger`, `reservation`) instead of by layer, so everything
+  about one feature is in one place.
+- **Calculations in plain classes without Spring** (`EnergyMixCalculator`, `ChargingWindowFinder`,
+  `DayRange`), so they are tested with simple unit tests.
+- **Database schema only through Flyway migrations**, with `ddl-auto=validate`. Applied migrations
+  are never edited; every change is a new migration.
+- **PostgreSQL runs in a container on my own VPS**, instead of a cloud service like Neon or Supabase.
+  I already had the VPS, so it was the simplest option: the database, backend and frontend run in one
