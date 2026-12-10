@@ -246,3 +246,24 @@ for validation errors, an `errors` map (field → message):
   are never edited; every change is a new migration.
 - **PostgreSQL runs in a container on my own VPS**, instead of a cloud service like Neon or Supabase.
   I already had the VPS, so it was the simplest option: the database, backend and frontend run in one
+
+## Tests
+
+```bash
+./mvnw test        # Windows: mvnw.cmd test
+```
+
+Docker must be running: integration tests start PostgreSQL 17 in a container (Testcontainers),
+so no local database or `.env` is needed.
+
+| What | How | Classes |
+|------|-----|---------|
+| Calculations: daily averages, charging window, day boundaries | plain unit tests | `EnergyMixCalculatorTest`, `ChargingWindowFinderTest`, `DayRangeTest` |
+| Business rules with a fixed `Clock` | unit tests with mocked repositories | `EnergyServiceTest`, `ReservationServiceTest` |
+| HTTP statuses and error format the frontend relies on | `@WebMvcTest` | `*ControllerTest` |
+| External API client (URL format, mapping, failures) | `MockRestServiceServer` | `CarbonIntensityClientTest` |
+| Anonymous client cookie | servlet mocks | `ClientIdFilterTest` |
+| Migrations, overlap query and exclusion constraint on a real database | `@SpringBootTest` + Testcontainers | `ReservationIntegrationTest`, `SpyroSoftBackendApplicationTests` |
+
+**Why Testcontainers and not H2:** the no-overlap rule is a PostgreSQL exclusion constraint
+(`btree_gist`), which H2 does not have. Testing it on H2 would test a different database.
