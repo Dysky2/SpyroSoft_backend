@@ -5,6 +5,33 @@
 Backend of a web app for electric car drivers in Great Britain: energy mix forecast,
 the cleanest charging window and charger reservations.
 
+## Running
+
+Requirements: Java 21 and a PostgreSQL database (the schema is created by Flyway on start).
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `DB_URL` | yes | – | JDBC URL, e.g. `jdbc:postgresql://localhost:5432/spyrosoft` |
+| `DB_USERNAME` | no | `spyrosoft` | database user |
+| `DB_PASSWORD` | yes | – | database password |
+| `CORS_ALLOWED_ORIGINS` | no | `http://localhost:5173` | frontend origins for local development |
+| `CLIENT_COOKIE_SECURE` | no | `true` | set to `false` only when served over plain HTTP (not localhost) |
+
+Locally the variables can be put in a `.env` file in this folder (it is git-ignored).
+
+```bash
+./mvnw spring-boot:run        # Windows: mvnw.cmd spring-boot:run
+```
+
+With Docker:
+
+```bash
+docker build -t spyrosoft-backend .
+docker run --env-file .env -p 8080:8080 spyrosoft-backend
+```
+
+The API is on `http://localhost:8080/api`, health check on `/actuator/health`.
+
 ## API
 
 All paths start with `/api`. Times in requests and responses are UTC timestamps in ISO-8601
