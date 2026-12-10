@@ -6,6 +6,7 @@ import com.dysky.spyrosoft_backend.common.error.ApiException;
 import com.dysky.spyrosoft_backend.common.error.ErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -37,7 +38,7 @@ class ReservationServiceTest {
     void setUp() {
         when(charger.getId()).thenReturn(1L);
         when(chargerRepository.findById(1L)).thenReturn(Optional.of(charger));
-        when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(reservationRepository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
@@ -86,7 +87,26 @@ class ReservationServiceTest {
 
         assertError(() -> service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2)),
                 ErrorCode.RESERVATION_CONFLICT);
-        verify(reservationRepository, never()).save(any());
+        verify(reservationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void concurrentBookingRejectedByDatabaseGivesConflict() {
+        when(reservationRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException(
+                "could not execute statement",
+                new RuntimeException("ERROR: conflicting key value violates exclusion constraint \"ex_reservation_no_overlap\"")));
+
+        assertError(() -> service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2)),
+                ErrorCode.RESERVATION_CONFLICT);
+    }
+
+    @Test
+    void otherDatabaseErrorsAreNotHidden() {
+        DataIntegrityViolationException other = new DataIntegrityViolationException(
+                "could not execute statement", new RuntimeException("violates check constraint \"ck_reservation_duration\""));
+        when(reservationRepository.saveAndFlush(any())).thenThrow(other);
+
+        assertThatThrownBy(() -> service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2))).isSameAs(other);
     }
 
     private CreateReservationRequest request(String start, int hours) {

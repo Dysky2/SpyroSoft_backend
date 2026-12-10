@@ -4,6 +4,8 @@ import com.dysky.spyrosoft_backend.charger.Charger;
 import com.dysky.spyrosoft_backend.charger.ChargerRepository;
 import com.dysky.spyrosoft_backend.common.error.ApiException;
 import com.dysky.spyrosoft_backend.common.error.ErrorCode;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,6 +18,7 @@ import java.util.UUID;
 public class ReservationService {
 
     private static final long HALF_HOUR_SECONDS = 30 * 60;
+    private static final String OVERLAP_CONSTRAINT = "ex_reservation_no_overlap";
 
     private final ReservationRepository reservationRepository;
     private final ChargerRepository chargerRepository;
@@ -54,6 +57,24 @@ public class ReservationService {
         }
 
         Reservation reservation = new Reservation(charger, clientId.toString(), start, end, now);
-        return ReservationResponse.from(reservationRepository.save(reservation));
+        return ReservationResponse.from(saveOrConflict(reservation));
+    }
+
+    /**
+     * The overlap check above cannot stop two requests for the same slot sent at the same moment:
+     * both see a free slot. The database exclusion constraint rejects the second one, and here
+     * that rejection becomes the same 409 as a normal conflict. saveAndFlush makes the insert
+     * happen now, so the error is thrown inside this method and not later at commit.
+     */
+    private Reservation saveOrConflict(Reservation reservation) {
+        try {
+            return reservationRepository.saveAndFlush(reservation);
+        } catch (DataIntegrityViolationException ex) {
+            String cause = NestedExceptionUtils.getMostSpecificCause(ex).getMessage();
+            if (cause != null && cause.contains(OVERLAP_CONSTRAINT)) {
+                throw new ApiException(ErrorCode.RESERVATION_CONFLICT, "This charger is already booked at that time.");
+            }
+            throw ex;
+        }
     }
 }

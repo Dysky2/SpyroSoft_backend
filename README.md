@@ -218,6 +218,10 @@ for validation errors, an `errors` map (field → message):
 - **Overlaps are blocked in two places.** The service checks for a conflict first and returns a clear
   `409`. The database also has an exclusion constraint (`ex_reservation_no_overlap`) on active
   reservations of the same charger, so two requests sent at the same moment cannot both succeed.
+  When the database rejects the second one, the service turns that error into the same `409`.
+  - **Why a constraint and not a row lock** (`SELECT ... FOR UPDATE` on the charger): the rule lives
+    in the database, so it holds for every way of writing data, not only for code that remembers to
+    take the lock. Cost: it is PostgreSQL-specific (`btree_gist` extension).
 - **Someone else's reservation gives `404`, not `403`**, so the API does not reveal that it exists.
 - **Five chargers in British cities**, because the energy data covers the British grid.
   The location does not affect calculations: the mix is the same for the whole grid.
