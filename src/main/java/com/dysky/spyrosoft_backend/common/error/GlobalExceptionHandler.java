@@ -7,8 +7,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.LinkedHashMap;
@@ -34,6 +36,18 @@ public class GlobalExceptionHandler {
             errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
         }
         return problem(ErrorCode.VALIDATION_FAILED, "Some fields are invalid.", errors);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ProblemDetail> handleMissingParameter(MissingServletRequestParameterException ex) {
+        Map<String, String> errors = Map.of(ex.getParameterName(), "is required");
+        return problem(ErrorCode.VALIDATION_FAILED, "Some parameters are invalid.", errors);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetail> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        Map<String, String> errors = Map.of(ex.getName(), "has an invalid format");
+        return problem(ErrorCode.VALIDATION_FAILED, "Some parameters are invalid.", errors);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

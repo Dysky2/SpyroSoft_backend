@@ -42,7 +42,7 @@ The cleanest charging window in the forecast for the next 48 hours.
 | Parameter | Required | Description |
 |-----------|----------|-------------|
 | `hours` | yes | charging time in full hours, 1–6 |
-| `from` | no | earliest start of the window (UTC); defaults to now |
+| `from` | no | earliest start of the window (UTC); defaults to now, a time in the past is replaced with now |
 
 The window starts at the beginning of a half-hour interval, not earlier than `from`, and must fit
 in the forecast (up to now + 48 h). It can cross midnight.
