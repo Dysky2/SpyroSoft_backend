@@ -58,6 +58,37 @@ class ReservationControllerTest {
     }
 
     @Test
+    void bookedSlotGives409WithCode() throws Exception {
+        when(reservationService.create(eq(CLIENT_ID), any())).thenThrow(
+                new ApiException(ErrorCode.RESERVATION_CONFLICT, "This charger is already booked at that time."));
+
+        mockMvc.perform(post("/api/reservations").cookie(CLIENT_COOKIE)
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESERVATION_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("This charger is already booked at that time."));
+    }
+
+    @Test
+    void unknownChargerGives404WithCode() throws Exception {
+        when(reservationService.create(eq(CLIENT_ID), any())).thenThrow(
+                new ApiException(ErrorCode.CHARGER_NOT_FOUND, "Charger 1 does not exist."));
+
+        mockMvc.perform(post("/api/reservations").cookie(CLIENT_COOKIE)
+                        .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CHARGER_NOT_FOUND"));
+    }
+
+    @Test
+    void malformedJsonGives400WithCode() throws Exception {
+        mockMvc.perform(post("/api/reservations").cookie(CLIENT_COOKIE)
+                        .contentType(MediaType.APPLICATION_JSON).content("{not json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
     void firstRequestWithoutCookieGetsNewClientIdCookie() throws Exception {
         mockMvc.perform(post("/api/reservations")
                         .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
