@@ -61,9 +61,11 @@ in the forecast (up to now + 48 h). It can cross midnight.
 
 ```json
 [
-  { "id": 1, "code": "LDN-01", "name": "...", "location": "London" }
+  { "id": 1, "code": "LDN-01", "name": "King's Cross Rapid Hub", "location": "1 Pancras Square, London" }
 ]
 ```
+
+Sorted by `code`.
 
 #### `GET /api/chargers/{id}/reservations?from={from}&to={to}`
 
