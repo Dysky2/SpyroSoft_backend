@@ -1,5 +1,7 @@
 # SpyroSoft backend
 
+[![CI](https://github.com/Dysky2/SpyroSoft_backend/actions/workflows/ci.yml/badge.svg)](https://github.com/Dysky2/SpyroSoft_backend/actions/workflows/ci.yml)
+
 Backend of a web app for electric car drivers in Great Britain: energy mix forecast,
 the cleanest charging window and charger reservations.
 
