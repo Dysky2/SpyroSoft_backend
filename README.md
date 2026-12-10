@@ -23,12 +23,17 @@ Average energy mix for today, tomorrow and the day after tomorrow. Days are coun
     "sources": {
       "biomass": 7.2, "coal": 0.0, "imports": 12.1, "gas": 24.3, "nuclear": 14.8,
       "other": 0.4, "hydro": 1.6, "solar": 2.1, "wind": 32.7
-    }
+    },
+    "intervalCount": 48
   }
 ]
 ```
 
-The array always has 3 elements: today, tomorrow, the day after tomorrow.
+The array always has 3 elements: today, tomorrow, the day after tomorrow. Percentages are rounded
+to one decimal place. `intervalCount` is the number of half-hour intervals the averages are based on
+(a full day has 48, or 46/50 on clock change days). The forecast usually ends during the day after
+tomorrow, so that day has fewer intervals. A day with no data has `intervalCount: 0`,
+`cleanEnergyPercent: null` and empty `sources`.
 
 #### `GET /api/energy/charging-window?hours={hours}&from={from}`
 
