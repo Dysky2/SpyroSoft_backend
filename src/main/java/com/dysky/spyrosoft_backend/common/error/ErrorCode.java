@@ -14,7 +14,6 @@ public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed request"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "Not found"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed"),
-    INVALID_CLIENT_ID(HttpStatus.BAD_REQUEST, "Invalid client id"),
     RESERVATION_IN_PAST(HttpStatus.BAD_REQUEST, "Reservation in the past"),
     CHARGER_NOT_FOUND(HttpStatus.NOT_FOUND, "Charger not found"),
     RESERVATION_CONFLICT(HttpStatus.CONFLICT, "Reservation conflict"),

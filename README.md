@@ -80,8 +80,10 @@ about who made them. `from` and `to` (UTC) are required.
 
 ### Reservations
 
-Every request requires the `X-Client-Id` header with the client's UUID (the frontend generates it
-and keeps it in localStorage). A client sees and cancels only their own reservations.
+The client is identified by the `client_id` cookie. The backend sets it on the first request to
+`/api/...` (`HttpOnly; Secure; SameSite=Lax; Path=/api`, valid for one year), and the browser sends it
+back automatically. The frontend does not handle it at all; cross-origin calls need
+`credentials: "include"`. A client sees and cancels only their own reservations.
 
 #### `POST /api/reservations`
 
@@ -108,7 +110,7 @@ Response `201 Created`:
 
 #### `GET /api/reservations`
 
-Reservations of the client from the `X-Client-Id` header, in the same shape as above.
+Reservations of the client from the `client_id` cookie, in the same shape as above.
 
 #### `DELETE /api/reservations/{id}`
 
@@ -137,7 +139,6 @@ for validation errors, an `errors` map (field → message):
 |--------|--------|------|
 | `VALIDATION_FAILED` | 400 | invalid fields or parameters |
 | `MALFORMED_REQUEST` | 400 | missing body or invalid JSON |
-| `INVALID_CLIENT_ID` | 400 | missing `X-Client-Id` header or it is not a UUID |
 | `RESERVATION_IN_PAST` | 400 | reservation start is in the past |
 | `NOT_FOUND` | 404 | endpoint does not exist |
 | `CHARGER_NOT_FOUND` | 404 | charger does not exist |
@@ -197,9 +198,19 @@ for validation errors, an `errors` map (field → message):
 
 ### Reservations
 
-- **No login, an anonymous client id instead.** The frontend generates a UUID, keeps it in
-  localStorage and sends it in the `X-Client-Id` header. The task does not require accounts, and this
-  is enough to show "my reservations". Cost: clearing the browser data loses access to them.
+- **No login, an anonymous client id in a cookie instead.** The backend gives every browser a random
+  UUID in the `client_id` cookie, and reservations are linked to it. The task does not require
+  accounts, and full authentication would take time needed for required features.
+  - **Why a cookie and not a header with an id from localStorage:** the cookie is `HttpOnly`, so
+    JavaScript cannot read it and it cannot leak through XSS. The id is created by the server,
+    not by the client, and the frontend does not have to manage it.
+  - **CSRF:** a cookie is sent automatically, so other sites could try to use it. `SameSite=Lax`
+    stops the browser from sending it with cross-site POST/DELETE requests.
+  - **`Secure`** is on by default and can be turned off with `CLIENT_COOKIE_SECURE=false` only when
+    the app runs over plain HTTP.
+  - **Cost:** the id belongs to a browser, not a person. Another device or cleared cookies means
+    a new id and no access to old reservations. In production I would add real authentication
+    (e.g. Spring Security with OAuth2) and keep the `client_id` column as the user id.
 - **Reservation id is a UUID**, not a number, so nobody can guess someone else's reservation id.
 - **Cancelling changes the status to `CANCELLED` instead of deleting the row.** The history stays and
   the slot becomes free again. Cost: queries must filter by status.
