@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -58,6 +59,32 @@ public class ReservationService {
 
         Reservation reservation = new Reservation(charger, clientId.toString(), start, end, now);
         return ReservationResponse.from(saveOrConflict(reservation));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> getForClient(UUID clientId) {
+        return reservationRepository.findByClientIdOrderByStartTimeDesc(clientId.toString()).stream()
+                .map(ReservationResponse::from)
+                .toList();
+    }
+
+    /**
+     * Upcoming and ongoing reservations can be cancelled; cancelled or finished ones cannot.
+     * Someone else's reservation is reported as not found, so the API does not reveal that it exists.
+     */
+    @Transactional
+    public void cancel(UUID clientId, UUID reservationId) {
+        Reservation reservation = reservationRepository.findByIdAndClientId(reservationId, clientId.toString())
+                .orElseThrow(() -> new ApiException(ErrorCode.RESERVATION_NOT_FOUND, "Reservation does not exist."));
+
+        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
+            throw new ApiException(ErrorCode.RESERVATION_ALREADY_CANCELLED, "Reservation is already cancelled.");
+        }
+        if (!reservation.getEndTime().isAfter(clock.instant())) {
+            throw new ApiException(ErrorCode.RESERVATION_ALREADY_FINISHED,
+                    "Reservation has already finished and cannot be cancelled.");
+        }
+        reservation.cancel();
     }
 
     /**

@@ -110,7 +110,8 @@ Response `201 Created`:
 
 #### `GET /api/reservations`
 
-Reservations of the client from the `client_id` cookie, in the same shape as above.
+Reservations of the client from the `client_id` cookie, in the same shape as above, including
+cancelled ones. Sorted by `startTime`, latest first.
 
 #### `DELETE /api/reservations/{id}`
 
@@ -223,6 +224,10 @@ for validation errors, an `errors` map (field → message):
     in the database, so it holds for every way of writing data, not only for code that remembers to
     take the lock. Cost: it is PostgreSQL-specific (`btree_gist` extension).
 - **Someone else's reservation gives `404`, not `403`**, so the API does not reveal that it exists.
+- **An ongoing reservation can be cancelled, a finished one cannot.** Cancelling an ongoing one frees
+  the rest of the slot for others; a finished one is history, so changing it makes no sense.
+  Cancelling twice gives `409` instead of silently succeeding, so the frontend can show what happened.
+- **"My reservations" include cancelled ones**, so the user sees the full history with statuses.
 - **Five chargers in British cities**, because the energy data covers the British grid.
   The location does not affect calculations: the mix is the same for the whole grid.
 

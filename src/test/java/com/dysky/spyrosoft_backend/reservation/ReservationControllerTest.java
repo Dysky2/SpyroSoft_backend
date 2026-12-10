@@ -1,6 +1,8 @@
 package com.dysky.spyrosoft_backend.reservation;
 
 import com.dysky.spyrosoft_backend.client.ClientIdFilter;
+import com.dysky.spyrosoft_backend.common.error.ApiException;
+import com.dysky.spyrosoft_backend.common.error.ErrorCode;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,11 +12,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,6 +63,46 @@ class ReservationControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(VALID_BODY))
                 .andExpect(cookie().exists(ClientIdFilter.COOKIE_NAME))
                 .andExpect(cookie().httpOnly(ClientIdFilter.COOKIE_NAME, true));
+    }
+
+    @Test
+    void listsMyReservations() throws Exception {
+        when(reservationService.getForClient(CLIENT_ID)).thenReturn(List.of(new ReservationResponse(
+                UUID.randomUUID(), 1L, Instant.parse("2026-12-11T10:30:00Z"), Instant.parse("2026-12-11T12:30:00Z"),
+                ReservationStatus.CANCELLED, Instant.parse("2026-12-10T09:15:42Z"))));
+
+        mockMvc.perform(get("/api/reservations").cookie(CLIENT_COOKIE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].status").value("CANCELLED"));
+    }
+
+    @Test
+    void cancelGives204() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/reservations/" + id).cookie(CLIENT_COOKIE))
+                .andExpect(status().isNoContent());
+
+        verify(reservationService).cancel(CLIENT_ID, id);
+    }
+
+    @Test
+    void cancelOfUnknownReservationGives404() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new ApiException(ErrorCode.RESERVATION_NOT_FOUND, "Reservation does not exist."))
+                .when(reservationService).cancel(CLIENT_ID, id);
+
+        mockMvc.perform(delete("/api/reservations/" + id).cookie(CLIENT_COOKIE))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
+    }
+
+    @Test
+    void cancelWithIdThatIsNotUuidGives400() throws Exception {
+        mockMvc.perform(delete("/api/reservations/abc").cookie(CLIENT_COOKIE))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.id").value("has an invalid format"));
     }
 
     @Test

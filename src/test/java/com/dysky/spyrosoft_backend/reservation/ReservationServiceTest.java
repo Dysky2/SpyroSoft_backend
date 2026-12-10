@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -107,6 +108,72 @@ class ReservationServiceTest {
         when(reservationRepository.saveAndFlush(any())).thenThrow(other);
 
         assertThatThrownBy(() -> service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2))).isSameAs(other);
+    }
+
+    @Test
+    void listsReservationsOfTheClient() {
+        Reservation reservation = reservation("2026-12-11T10:00:00Z", "2026-12-11T12:00:00Z");
+        when(reservationRepository.findByClientIdOrderByStartTimeDesc(CLIENT_ID.toString()))
+                .thenReturn(List.of(reservation));
+
+        List<ReservationResponse> result = service.getForClient(CLIENT_ID);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.getFirst().startTime()).isEqualTo(Instant.parse("2026-12-11T10:00:00Z"));
+    }
+
+    @Test
+    void cancelsUpcomingReservation() {
+        Reservation reservation = reservation("2026-12-11T10:00:00Z", "2026-12-11T12:00:00Z");
+        UUID id = UUID.randomUUID();
+        when(reservationRepository.findByIdAndClientId(id, CLIENT_ID.toString())).thenReturn(Optional.of(reservation));
+
+        service.cancel(CLIENT_ID, id);
+
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    @Test
+    void cancelsOngoingReservation() {
+        Reservation reservation = reservation("2026-12-10T10:00:00Z", "2026-12-10T12:00:00Z");
+        UUID id = UUID.randomUUID();
+        when(reservationRepository.findByIdAndClientId(id, CLIENT_ID.toString())).thenReturn(Optional.of(reservation));
+
+        service.cancel(CLIENT_ID, id);
+
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    @Test
+    void cannotCancelFinishedReservation() {
+        Reservation reservation = reservation("2026-12-10T08:00:00Z", "2026-12-10T10:00:00Z");
+        UUID id = UUID.randomUUID();
+        when(reservationRepository.findByIdAndClientId(id, CLIENT_ID.toString())).thenReturn(Optional.of(reservation));
+
+        assertError(() -> service.cancel(CLIENT_ID, id), ErrorCode.RESERVATION_ALREADY_FINISHED);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.ACTIVE);
+    }
+
+    @Test
+    void cannotCancelTwice() {
+        Reservation reservation = reservation("2026-12-11T10:00:00Z", "2026-12-11T12:00:00Z");
+        reservation.cancel();
+        UUID id = UUID.randomUUID();
+        when(reservationRepository.findByIdAndClientId(id, CLIENT_ID.toString())).thenReturn(Optional.of(reservation));
+
+        assertError(() -> service.cancel(CLIENT_ID, id), ErrorCode.RESERVATION_ALREADY_CANCELLED);
+    }
+
+    @Test
+    void someoneElsesOrMissingReservationIsNotFound() {
+        UUID id = UUID.randomUUID();
+        when(reservationRepository.findByIdAndClientId(id, CLIENT_ID.toString())).thenReturn(Optional.empty());
+
+        assertError(() -> service.cancel(CLIENT_ID, id), ErrorCode.RESERVATION_NOT_FOUND);
+    }
+
+    private Reservation reservation(String start, String end) {
+        return new Reservation(charger, CLIENT_ID.toString(), Instant.parse(start), Instant.parse(end), NOW);
     }
 
     private CreateReservationRequest request(String start, int hours) {

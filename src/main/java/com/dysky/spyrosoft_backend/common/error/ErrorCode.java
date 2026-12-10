@@ -16,7 +16,10 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Method not allowed"),
     RESERVATION_IN_PAST(HttpStatus.BAD_REQUEST, "Reservation in the past"),
     CHARGER_NOT_FOUND(HttpStatus.NOT_FOUND, "Charger not found"),
+    RESERVATION_NOT_FOUND(HttpStatus.NOT_FOUND, "Reservation not found"),
     RESERVATION_CONFLICT(HttpStatus.CONFLICT, "Reservation conflict"),
+    RESERVATION_ALREADY_CANCELLED(HttpStatus.CONFLICT, "Reservation already cancelled"),
+    RESERVATION_ALREADY_FINISHED(HttpStatus.CONFLICT, "Reservation already finished"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error"),
     ENERGY_DATA_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Energy data unavailable");
 

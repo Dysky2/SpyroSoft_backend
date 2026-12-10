@@ -5,9 +5,15 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ReservationRepository extends JpaRepository<Reservation, UUID> {
+
+    List<Reservation> findByClientIdOrderByStartTimeDesc(String clientId);
+
+    Optional<Reservation> findByIdAndClientId(UUID id, String clientId);
 
     /**
      * Two time ranges overlap when each one starts before the other one ends.

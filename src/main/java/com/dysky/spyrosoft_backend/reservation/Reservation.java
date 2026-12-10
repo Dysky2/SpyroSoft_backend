@@ -59,4 +59,8 @@ public class Reservation {
         this.status = ReservationStatus.ACTIVE;
         this.createdAt = createdAt;
     }
+
+    public void cancel() {
+        this.status = ReservationStatus.CANCELLED;
+    }
 }
