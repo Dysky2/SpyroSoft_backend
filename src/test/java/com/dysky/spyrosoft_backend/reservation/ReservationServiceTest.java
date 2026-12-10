@@ -1,0 +1,102 @@
+package com.dysky.spyrosoft_backend.reservation;
+
+import com.dysky.spyrosoft_backend.charger.Charger;
+import com.dysky.spyrosoft_backend.charger.ChargerRepository;
+import com.dysky.spyrosoft_backend.common.error.ApiException;
+import com.dysky.spyrosoft_backend.common.error.ErrorCode;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ReservationServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-10T10:38:00Z");
+    private static final UUID CLIENT_ID = UUID.fromString("3f2b8c1e-6a4d-4c4e-9a51-2d7f0e8b9c10");
+
+    private final ReservationRepository reservationRepository = mock(ReservationRepository.class);
+    private final ChargerRepository chargerRepository = mock(ChargerRepository.class);
+    private final ReservationService service =
+            new ReservationService(reservationRepository, chargerRepository, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    private final Charger charger = mock(Charger.class);
+
+    @BeforeEach
+    void setUp() {
+        when(charger.getId()).thenReturn(1L);
+        when(chargerRepository.findById(1L)).thenReturn(Optional.of(charger));
+        when(reservationRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    @Test
+    void createsActiveReservationWithEndCalculatedFromDuration() {
+        ReservationResponse response = service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2));
+
+        assertThat(response.chargerId()).isEqualTo(1L);
+        assertThat(response.startTime()).isEqualTo(Instant.parse("2026-12-10T11:30:00Z"));
+        assertThat(response.endTime()).isEqualTo(Instant.parse("2026-12-10T13:30:00Z"));
+        assertThat(response.status()).isEqualTo(ReservationStatus.ACTIVE);
+        assertThat(response.createdAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void checksOverlapWithTheNewSlot() {
+        service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2));
+
+        verify(reservationRepository).existsOverlapping(1L, ReservationStatus.ACTIVE,
+                Instant.parse("2026-12-10T11:30:00Z"), Instant.parse("2026-12-10T13:30:00Z"));
+    }
+
+    @Test
+    void rejectsStartInThePast() {
+        assertError(() -> service.create(CLIENT_ID, request("2026-12-10T10:30:00Z", 1)),
+                ErrorCode.RESERVATION_IN_PAST);
+    }
+
+    @Test
+    void rejectsStartThatIsNotOnTheHourOrHalfPast() {
+        assertError(() -> service.create(CLIENT_ID, request("2026-12-10T11:15:00Z", 1)),
+                ErrorCode.VALIDATION_FAILED);
+    }
+
+    @Test
+    void rejectsUnknownCharger() {
+        when(chargerRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertError(() -> service.create(CLIENT_ID,
+                        new CreateReservationRequest(99L, Instant.parse("2026-12-10T11:30:00Z"), 1)),
+                ErrorCode.CHARGER_NOT_FOUND);
+    }
+
+    @Test
+    void rejectsOverlappingSlotAndDoesNotSave() {
+        when(reservationRepository.existsOverlapping(any(), any(), any(), any())).thenReturn(true);
+
+        assertError(() -> service.create(CLIENT_ID, request("2026-12-10T11:30:00Z", 2)),
+                ErrorCode.RESERVATION_CONFLICT);
+        verify(reservationRepository, never()).save(any());
+    }
+
+    private CreateReservationRequest request(String start, int hours) {
+        return new CreateReservationRequest(1L, Instant.parse(start), hours);
+    }
+
+    private void assertError(Runnable action, ErrorCode expected) {
+        assertThatThrownBy(action::run)
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getCode())
+                .isEqualTo(expected);
+    }
+}

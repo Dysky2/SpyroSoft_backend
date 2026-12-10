@@ -50,4 +50,13 @@ public class Reservation {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    public Reservation(Charger charger, String clientId, Instant startTime, Instant endTime, Instant createdAt) {
+        this.charger = charger;
+        this.clientId = clientId;
+        this.startTime = startTime;
+        this.endTime = endTime;
+        this.status = ReservationStatus.ACTIVE;
+        this.createdAt = createdAt;
+    }
 }
