@@ -146,3 +146,49 @@ for validation errors, an `errors` map (field → message):
 | `RESERVATION_ALREADY_FINISHED` | 409 | reservation has already ended |
 | `INTERNAL_ERROR` | 500 | unexpected server error |
 | `ENERGY_DATA_UNAVAILABLE` | 503 | Carbon Intensity API is not responding |
+
+## Decisions
+
+### Time
+
+- **All times are stored and sent in UTC.** The time zone matters only when we split time into days.
+  This way the backend, the database and the API never mix different zones.
+- **Days are counted in `Europe/London`**, because the energy data is for the British grid.
+  On clock change days a day has 23 or 25 hours (46 or 50 half-hour intervals). Java's `ZoneId`
+  handles this, so day boundaries are never calculated by hand as "start + 24 h".
+- **"Now" comes from an injected `Clock`.** Tests can set any date, e.g. a clock change day.
+
+### Energy mix
+
+- **Clean energy is a plain sum** of biomass, nuclear, hydro, wind and solar. The API shares are
+  already percentages of the whole mix, so the sum is the clean share. It is not normalised to 100%,
+  because the API totals are only off by about 0.1%.
+- **A partial day is averaged over the intervals that exist**, not over 48. The forecast ends
+  during the day after tomorrow, so dividing by 48 would make that day look worse than it is.
+  `intervalCount` tells the frontend how much of the day is covered.
+- **Rounding to one decimal place happens only at the end**, so rounding errors do not add up.
+- **Fuels are mapped by name, not by position**, because the order in the API response is not fixed.
+
+### Charging window
+
+- **The search range is the next 48 hours from now** (or from the optional `from`), not from
+  tomorrow 00:00. The driver usually wants to charge as soon as possible, and starting at midnight
+  would skip the rest of today.
+- **A window can cross midnight.** The intervals are one continuous timeline; days do not matter here.
+- **A window cannot span a gap in the data.** Its average would then describe time we have no data for.
+- **On a tie the earliest window wins**, so the driver can charge sooner.
+- **Simple double loop instead of a sliding window.** There are at most ~100 intervals and a window
+  has at most 12, so speed does not matter and the code is easier to read.
+
+### Carbon Intensity API client
+
+- **Timeouts (5 s connect, 10 s read).** Without them a hanging external API would block our requests.
+- **Any API failure gives `503 ENERGY_DATA_UNAVAILABLE`**, so the frontend can show a clear message
+  instead of a generic server error.
+
+### Errors
+
+- **RFC 9457 problem details with an extra `code` field.** It is a standard format, Spring supports it
+  out of the box, and `code` lets the frontend show its own message per error without parsing text.
+  Existing codes are never renamed, because the frontend depends on them.
+- **Validation errors list every invalid field in `errors`**, so the form can highlight each one.
