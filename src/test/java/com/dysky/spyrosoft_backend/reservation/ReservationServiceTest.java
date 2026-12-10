@@ -172,6 +172,44 @@ class ReservationServiceTest {
         assertError(() -> service.cancel(CLIENT_ID, id), ErrorCode.RESERVATION_NOT_FOUND);
     }
 
+    @Test
+    void bookedSlotsMarkOnlyOwnReservationsAsMine() {
+        Reservation mine = reservation("2026-12-11T10:00:00Z", "2026-12-11T12:00:00Z");
+        Reservation someoneElses = new Reservation(charger, UUID.randomUUID().toString(),
+                Instant.parse("2026-12-11T14:00:00Z"), Instant.parse("2026-12-11T15:00:00Z"), NOW);
+        Instant from = Instant.parse("2026-12-11T00:00:00Z");
+        Instant to = Instant.parse("2026-12-12T00:00:00Z");
+        when(chargerRepository.existsById(1L)).thenReturn(true);
+        when(reservationRepository.findInRange(1L, ReservationStatus.ACTIVE, from, to))
+                .thenReturn(List.of(mine, someoneElses));
+
+        List<BookedSlotResponse> slots = service.getBookedSlots(1L, from, to, CLIENT_ID);
+
+        assertThat(slots).extracting(BookedSlotResponse::mine).containsExactly(true, false);
+        assertThat(slots.get(1).startTime()).isEqualTo(Instant.parse("2026-12-11T14:00:00Z"));
+    }
+
+    @Test
+    void bookedSlotsRejectRangeWhereToIsNotAfterFrom() {
+        Instant time = Instant.parse("2026-12-11T00:00:00Z");
+
+        assertError(() -> service.getBookedSlots(1L, time, time, CLIENT_ID), ErrorCode.VALIDATION_FAILED);
+    }
+
+    @Test
+    void bookedSlotsRejectRangeLongerThan31Days() {
+        assertError(() -> service.getBookedSlots(1L, Instant.parse("2026-12-01T00:00:00Z"),
+                Instant.parse("2027-01-02T00:00:00Z"), CLIENT_ID), ErrorCode.VALIDATION_FAILED);
+    }
+
+    @Test
+    void bookedSlotsOfUnknownChargerGive404() {
+        when(chargerRepository.existsById(99L)).thenReturn(false);
+
+        assertError(() -> service.getBookedSlots(99L, Instant.parse("2026-12-11T00:00:00Z"),
+                Instant.parse("2026-12-12T00:00:00Z"), CLIENT_ID), ErrorCode.CHARGER_NOT_FOUND);
+    }
+
     private Reservation reservation(String start, String end) {
         return new Reservation(charger, CLIENT_ID.toString(), Instant.parse(start), Instant.parse(end), NOW);
     }

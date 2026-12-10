@@ -69,12 +69,14 @@ Sorted by `code`.
 
 #### `GET /api/chargers/{id}/reservations?from={from}&to={to}`
 
-Booked slots of a charger for the calendar view: active reservations only, without information
-about who made them. `from` and `to` (UTC) are required.
+Booked slots of a charger for the calendar view: active reservations that overlap `[from, to)`,
+sorted by start. It does not say who made them; `mine` is `true` only for the current client's own
+reservations. `from` and `to` (UTC) are required, `to` must be after `from`, and the range can be
+at most 31 days.
 
 ```json
 [
-  { "startTime": "2026-12-11T10:00:00Z", "endTime": "2026-12-11T12:30:00Z" }
+  { "startTime": "2026-12-11T10:00:00Z", "endTime": "2026-12-11T12:30:00Z", "mine": true }
 ]
 ```
 

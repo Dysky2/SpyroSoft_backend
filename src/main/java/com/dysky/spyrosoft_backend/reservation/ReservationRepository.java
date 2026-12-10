@@ -15,6 +15,19 @@ public interface ReservationRepository extends JpaRepository<Reservation, UUID> 
 
     Optional<Reservation> findByIdAndClientId(UUID id, String clientId);
 
+    @Query("""
+            select r from Reservation r
+            where r.charger.id = :chargerId
+              and r.status = :status
+              and r.startTime < :to
+              and r.endTime > :from
+            order by r.startTime
+            """)
+    List<Reservation> findInRange(@Param("chargerId") Long chargerId,
+                                  @Param("status") ReservationStatus status,
+                                  @Param("from") Instant from,
+                                  @Param("to") Instant to);
+
     /**
      * Two time ranges overlap when each one starts before the other one ends.
      * Ends are exclusive, so 10:00-12:00 and 12:00-14:00 do not overlap.

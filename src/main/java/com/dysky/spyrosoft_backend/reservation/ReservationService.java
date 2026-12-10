@@ -20,6 +20,7 @@ public class ReservationService {
 
     private static final long HALF_HOUR_SECONDS = 30 * 60;
     private static final String OVERLAP_CONSTRAINT = "ex_reservation_no_overlap";
+    private static final Duration MAX_CALENDAR_RANGE = Duration.ofDays(31);
 
     private final ReservationRepository reservationRepository;
     private final ChargerRepository chargerRepository;
@@ -65,6 +66,29 @@ public class ReservationService {
     public List<ReservationResponse> getForClient(UUID clientId) {
         return reservationRepository.findByClientIdOrderByStartTimeDesc(clientId.toString()).stream()
                 .map(ReservationResponse::from)
+                .toList();
+    }
+
+    /**
+     * Active reservations of a charger that overlap [from, to). The range is limited
+     * so that one request cannot ask for the whole history.
+     */
+    @Transactional(readOnly = true)
+    public List<BookedSlotResponse> getBookedSlots(Long chargerId, Instant from, Instant to, UUID clientId) {
+        if (!to.isAfter(from)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "'to' must be after 'from'.");
+        }
+        if (Duration.between(from, to).compareTo(MAX_CALENDAR_RANGE) > 0) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED,
+                    "The range can be at most " + MAX_CALENDAR_RANGE.toDays() + " days.");
+        }
+        if (!chargerRepository.existsById(chargerId)) {
+            throw new ApiException(ErrorCode.CHARGER_NOT_FOUND, "Charger " + chargerId + " does not exist.");
+        }
+
+        String client = clientId.toString();
+        return reservationRepository.findInRange(chargerId, ReservationStatus.ACTIVE, from, to).stream()
+                .map(r -> new BookedSlotResponse(r.getStartTime(), r.getEndTime(), r.getClientId().equals(client)))
                 .toList();
     }
 
