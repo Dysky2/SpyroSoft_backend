@@ -275,6 +275,11 @@ for validation errors, an `errors` map (field → message):
   are never edited; every change is a new migration.
 - **PostgreSQL runs in a container on my own VPS**, instead of a cloud service like Neon or Supabase.
   I already had the VPS, so it was the simplest option: the database, backend and frontend run in one
+  `docker compose` setup. The database port is open only on `127.0.0.1`.
+- **CI builds the Docker image, the server only pulls it.** After the tests pass on `main`,
+  GitHub Actions pushes `ghcr.io/dysky2/spyrosoft_backend` (tags `latest` and the commit SHA).
+  The VPS runs `docker compose pull && docker compose up -d`, so it never compiles anything and only
+  tested code is deployed. The SHA tag makes it easy to roll back to an earlier version.
 
 ## Tests
 
