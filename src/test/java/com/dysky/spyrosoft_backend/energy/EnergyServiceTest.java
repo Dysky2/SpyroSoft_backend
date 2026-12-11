@@ -40,24 +40,38 @@ class EnergyServiceTest {
     }
 
     @Test
-    void windowSearchStartsNowAndEndsAfter48Hours() {
+    void windowAsksForTheSameThreeDaysAsMix() {
         when(client.getGeneration(any(), any())).thenReturn(List.of(
                 interval("2026-12-10T11:00:00Z", 50.0), interval("2026-12-10T11:30:00Z", 50.0)));
 
         ChargingWindow window = service.findBestChargingWindow(1, null);
 
-        verify(client).getGeneration(NOW, Instant.parse("2026-12-12T10:38:00Z"));
+        verify(client).getGeneration(Instant.parse("2026-12-10T00:00:00Z"), Instant.parse("2026-12-13T00:00:00Z"));
         assertThat(window.start()).isEqualTo(Instant.parse("2026-12-10T11:00:00Z"));
+    }
+
+    @Test
+    void windowIgnoresIntervalsBeforeNowAndAfter48Hours() {
+        when(client.getGeneration(any(), any())).thenReturn(List.of(
+                interval("2026-12-10T10:00:00Z", 100.0), interval("2026-12-10T10:30:00Z", 100.0),
+                interval("2026-12-10T11:00:00Z", 20.0), interval("2026-12-10T11:30:00Z", 20.0),
+                interval("2026-12-12T10:30:00Z", 100.0), interval("2026-12-12T11:00:00Z", 100.0)));
+
+        ChargingWindow window = service.findBestChargingWindow(1, null);
+
+        assertThat(window.start()).isEqualTo(Instant.parse("2026-12-10T11:00:00Z"));
+        assertThat(window.cleanEnergyPercent()).isEqualTo(20.0);
     }
 
     @Test
     void fromInThePastIsReplacedWithNow() {
         when(client.getGeneration(any(), any())).thenReturn(List.of(
+                interval("2026-12-10T09:00:00Z", 100.0), interval("2026-12-10T09:30:00Z", 100.0),
                 interval("2026-12-10T11:00:00Z", 50.0), interval("2026-12-10T11:30:00Z", 50.0)));
 
-        service.findBestChargingWindow(1, Instant.parse("2026-12-01T00:00:00Z"));
+        ChargingWindow window = service.findBestChargingWindow(1, Instant.parse("2026-12-01T00:00:00Z"));
 
-        verify(client).getGeneration(NOW, Instant.parse("2026-12-12T10:38:00Z"));
+        assertThat(window.start()).isEqualTo(Instant.parse("2026-12-10T11:00:00Z"));
     }
 
     @Test

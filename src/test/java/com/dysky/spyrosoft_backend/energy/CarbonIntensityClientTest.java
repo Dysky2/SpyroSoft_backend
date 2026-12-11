@@ -66,4 +66,50 @@ class CarbonIntensityClientTest {
                 .extracting(ex -> ((ApiException) ex).getCode())
                 .isEqualTo(ErrorCode.ENERGY_DATA_UNAVAILABLE);
     }
+
+    @Test
+    void returnsLastSuccessfulResponseWhenApiFailsForCoveredRange() {
+        String json = """
+                {"data": [
+                  {"from": "2026-12-10T12:00Z", "to": "2026-12-10T12:30Z",
+                   "generationmix": [{"fuel": "wind", "perc": 40.0}]},
+                  {"from": "2026-12-10T12:30Z", "to": "2026-12-10T13:00Z",
+                   "generationmix": [{"fuel": "wind", "perc": 60.0}]}
+                ]}
+                """;
+        server.expect(requestTo(BASE_URL + "/generation/2026-12-10T12:00Z/2026-12-10T13:00Z"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/generation/2026-12-10T12:30Z/2026-12-10T13:00Z"))
+                .andRespond(withServerError());
+
+        client.getGeneration(Instant.parse("2026-12-10T12:00:00Z"), Instant.parse("2026-12-10T13:00:00Z"));
+        List<GenerationInterval> intervals = client.getGeneration(
+                Instant.parse("2026-12-10T12:30:00Z"), Instant.parse("2026-12-10T13:00:00Z"));
+
+        assertThat(intervals).hasSize(1);
+        assertThat(intervals.getFirst().mix()).containsEntry("wind", 60.0);
+        server.verify();
+    }
+
+    @Test
+    void stillFailsWhenLastResponseDoesNotCoverRange() {
+        String json = """
+                {"data": [
+                  {"from": "2026-12-10T12:00Z", "to": "2026-12-10T12:30Z",
+                   "generationmix": [{"fuel": "wind", "perc": 40.0}]}
+                ]}
+                """;
+        server.expect(requestTo(BASE_URL + "/generation/2026-12-10T12:00Z/2026-12-10T12:30Z"))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE_URL + "/generation/2026-12-11T00:00Z/2026-12-11T00:30Z"))
+                .andRespond(withServerError());
+
+        client.getGeneration(Instant.parse("2026-12-10T12:00:00Z"), Instant.parse("2026-12-10T12:30:00Z"));
+
+        assertThatThrownBy(() -> client.getGeneration(
+                Instant.parse("2026-12-11T00:00:00Z"), Instant.parse("2026-12-11T00:30:00Z")))
+                .isInstanceOf(ApiException.class)
+                .extracting(ex -> ((ApiException) ex).getCode())
+                .isEqualTo(ErrorCode.ENERGY_DATA_UNAVAILABLE);
+    }
 }

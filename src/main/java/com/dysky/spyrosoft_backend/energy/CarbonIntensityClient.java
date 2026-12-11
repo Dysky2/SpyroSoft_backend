@@ -25,17 +25,47 @@ public class CarbonIntensityClient {
 
     private final RestClient restClient;
 
+    /**
+     * Last successful response, used only when the API fails. Normal requests always go
+     * to the API, because the forecast can change at any time.
+     */
+    private volatile LastResponse lastResponse;
+
     public CarbonIntensityClient(RestClient carbonIntensityRestClient) {
         this.restClient = carbonIntensityRestClient;
     }
 
     /**
      * Returns half-hour intervals that start at or after {@code from} and before {@code to}.
+     * When the API fails, the last successful response is returned instead if it covers this range.
+     */
+    public List<GenerationInterval> getGeneration(Instant from, Instant to) {
+        try {
+            List<GenerationInterval> intervals = fetchGeneration(from, to);
+            lastResponse = new LastResponse(from, to, List.copyOf(intervals));
+            return intervals;
+        } catch (ApiException ex) {
+            LastResponse last = lastResponse;
+            if (last == null || last.from().isAfter(from) || last.to().isBefore(to)) {
+                throw ex;
+            }
+            log.warn("Carbon Intensity API unavailable, returning the last successful response");
+            List<GenerationInterval> intervals = new ArrayList<>();
+            for (GenerationInterval interval : last.intervals()) {
+                if (!interval.from().isBefore(from) && interval.from().isBefore(to)) {
+                    intervals.add(interval);
+                }
+            }
+            return intervals;
+        }
+    }
+
+    /**
      * The API also returns the interval ending exactly at {@code from}, so it is skipped.
      * The path is built as a plain string because URI variables would encode ':' as %3A,
      * which the API rejects with 400.
      */
-    public List<GenerationInterval> getGeneration(Instant from, Instant to) {
+    private List<GenerationInterval> fetchGeneration(Instant from, Instant to) {
         String path = "/generation/" + API_TIME_FORMAT.format(from) + "/" + API_TIME_FORMAT.format(to);
         GenerationResponse response;
         try {
@@ -70,6 +100,9 @@ public class CarbonIntensityClient {
     private ApiException unavailable() {
         return new ApiException(ErrorCode.ENERGY_DATA_UNAVAILABLE,
                 "Energy data is currently unavailable. Please try again later.");
+    }
+
+    private record LastResponse(Instant from, Instant to, List<GenerationInterval> intervals) {
     }
 
     record GenerationResponse(List<GenerationData> data) {

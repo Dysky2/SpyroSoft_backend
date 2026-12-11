@@ -276,8 +276,14 @@ for validation errors, an `errors` map (field → message):
 ### Carbon Intensity API client
 
 - **Timeouts (5 s connect, 10 s read).** Without them a hanging external API would block our requests.
-- **Any API failure gives `503 ENERGY_DATA_UNAVAILABLE`**, so the frontend can show a clear message
-  instead of a generic server error.
+- **No cache, but a fallback.** Every request asks the API for fresh data, because the forecast
+  can change at any time and a cache could show an outdated mix. The last successful response is
+  kept in memory and returned only when the API fails, if it covers the requested range.
+- **Both features fetch the same range** (today, tomorrow and the day after in London) and cut it
+  in memory. This range always contains the next 48 hours, so the fallback saved by the mix view
+  also works for the charging window, and the other way round.
+- **Otherwise any API failure gives `503 ENERGY_DATA_UNAVAILABLE`**, so the frontend can show
+  a clear message instead of a generic server error.
 
 ### Errors
 

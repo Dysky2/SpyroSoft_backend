@@ -26,15 +26,24 @@ public class EnergyService {
     }
 
     public List<DailyEnergyMix> getMixForThreeDays() {
-        List<DayRange> days = DayRange.nextThreeDays(clock.instant());
-        List<GenerationInterval> intervals =
-                carbonIntensityClient.getGeneration(days.getFirst().start(), days.getLast().end());
+        Instant now = clock.instant();
+        List<GenerationInterval> intervals = getThreeDays(now);
 
         List<DailyEnergyMix> result = new ArrayList<>();
-        for (DayRange day : days) {
+        for (DayRange day : DayRange.nextThreeDays(now)) {
             result.add(mixCalculator.averageForDay(day, intervals));
         }
         return result;
+    }
+
+    /**
+     * Both features ask the API for the same range (today, tomorrow and the day after in London),
+     * which always contains the next 48 hours. Thanks to that the client's fallback response
+     * from one feature also covers the other.
+     */
+    private List<GenerationInterval> getThreeDays(Instant now) {
+        List<DayRange> days = DayRange.nextThreeDays(now);
+        return carbonIntensityClient.getGeneration(days.getFirst().start(), days.getLast().end());
     }
 
     /**
@@ -55,7 +64,12 @@ public class EnergyService {
                     "The charging window must fit within the next 48 hours.");
         }
 
-        List<GenerationInterval> intervals = carbonIntensityClient.getGeneration(searchStart, searchEnd);
+        List<GenerationInterval> intervals = new ArrayList<>();
+        for (GenerationInterval interval : getThreeDays(now)) {
+            if (!interval.from().isBefore(searchStart) && interval.from().isBefore(searchEnd)) {
+                intervals.add(interval);
+            }
+        }
         return windowFinder.findBest(intervals, hours)
                 .orElseThrow(() -> new ApiException(ErrorCode.ENERGY_DATA_UNAVAILABLE,
                         "Not enough forecast data to find a charging window."));
