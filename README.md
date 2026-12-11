@@ -5,6 +5,8 @@
 Backend of a web app for electric car drivers in Great Britain: energy mix forecast,
 the cleanest charging window and charger reservations.
 
+Frontend repository: https://github.com/Dysky2/SpyroSoft_frontend
+
 ## Running
 
 Requirements: Java 21 and a PostgreSQL database (the schema is created by Flyway on start).
@@ -31,6 +33,62 @@ docker run --env-file .env -p 8080:8080 spyrosoft-backend
 ```
 
 The API is on `http://localhost:8080/api`, health check on `/actuator/health`.
+
+### Whole app with Docker Compose
+
+This is how the app runs on the server: the database, backend and frontend in one Compose project,
+with images pulled from GHCR (nothing is built on the server). The frontend's nginx serves the
+static files and forwards `/api` to the backend, so the browser sees one origin.
+
+```yaml
+name: dysky_spyrosoft
+
+services:
+  dysky_spyrosoft_postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: spyrosoft
+      POSTGRES_USER: spyrosoft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - dysky_spyrosoft_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spyrosoft -d spyrosoft"]
+      interval: 5s
+      retries: 10
+
+  dysky_spyrosoft_backend:
+    image: ghcr.io/dysky2/spyrosoft_backend:latest
+    restart: unless-stopped
+    depends_on:
+      dysky_spyrosoft_postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://dysky_spyrosoft_postgres:5432/spyrosoft
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      retries: 10
+      start_period: 40s
+
+  dysky_spyrosoft_frontend:
+    image: ghcr.io/dysky2/spyrosoft_frontend:latest
+    restart: unless-stopped
+    depends_on:
+      dysky_spyrosoft_backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:10392:80"   # behind the HTTPS reverse proxy
+
+volumes:
+  dysky_spyrosoft_postgres_data:
+```
+
+```bash
+docker compose pull && docker compose up -d
+```
 
 ## API
 
@@ -273,13 +331,34 @@ for validation errors, an `errors` map (field → message):
   `DayRange`), so they are tested with simple unit tests.
 - **Database schema only through Flyway migrations**, with `ddl-auto=validate`. Applied migrations
   are never edited; every change is a new migration.
-- **PostgreSQL runs in a container on my own VPS**, instead of a cloud service like Neon or Supabase.
-  I already had the VPS, so it was the simplest option: the database, backend and frontend run in one
-  `docker compose` setup. The database port is open only on `127.0.0.1`.
+- **PostgreSQL runs in a container on my own VPS**, instead of a managed service like Neon or Supabase,
+  which the task gives as examples. A VPS is cloud hosting too, and I already had one:
+  - the database, backend and frontend run in one `docker compose` setup, deployed and updated
+    the same way;
+  - free plans of managed databases have limits and suspend an idle database, so the first request
+    after a break is slow; a container on the VPS is always on;
+  - the backend reaches the database over the internal Docker network, and the database port is
+    not reachable from the internet.
+
+  Cost: backups and updates are my job, not the provider's. The next step would be a daily
+  `pg_dump` from cron, copied off the server.
 - **CI builds the Docker image, the server only pulls it.** After the tests pass on `main`,
   GitHub Actions pushes `ghcr.io/dysky2/spyrosoft_backend` (tags `latest` and the commit SHA).
   The VPS runs `docker compose pull && docker compose up -d`, so it never compiles anything and only
   tested code is deployed. The SHA tag makes it easy to roll back to an earlier version.
+
+## Extras
+
+Beyond the task requirements:
+
+- **Booking calendar endpoint** (`GET /api/chargers/{id}/reservations`): booked slots of a charger
+  for a date range, with `mine` marking the client's own ones, without revealing who booked the rest.
+- **Optional `from` for the charging window**, so a driver can look for a window starting later.
+- **Overlap protection in the database** (exclusion constraint), safe for requests sent at the same
+  moment, not only a check in the code.
+- **CI/CD:** tests on every push, and a Docker image in GHCR after green tests on `main`.
+- **Health check** (`/actuator/health`), used by Docker Compose to start the frontend only when
+  the backend is ready.
 
 ## Tests
 
