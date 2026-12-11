@@ -375,6 +375,8 @@ Beyond the task requirements:
 - **CI/CD:** tests on every push, and a Docker image in GHCR after green tests on `main`.
 - **Health check** (`/actuator/health`), used by Docker Compose to start the frontend only when
   the backend is ready.
+- **Fallback when the Carbon Intensity API fails:** the last successful response is returned
+  instead of an error, as long as it covers the requested days.
 
 ## Tests
 
@@ -384,6 +386,19 @@ Beyond the task requirements:
 
 Docker must be running: integration tests start PostgreSQL 17 in a container (Testcontainers),
 so no local database or `.env` is needed.
+
+**What matters most and why:**
+
+1. **Calculations** (daily averages, the charging window, day boundaries in UK time). A mistake
+   here gives a wrong answer without any error, so nobody would notice it. That is why they have
+   the most cases: windows crossing midnight, gaps in the data, ties, partial days, UK summer time.
+2. **Reservation rules** (no start in the past, 1–6 full hours, no overlaps, cancelling).
+   They protect the data in the database, and the overlap rule is tested on a real PostgreSQL,
+   because it depends on a database constraint.
+3. **The HTTP contract** (status codes and the `code` field). The frontend shows messages based on
+   `code`, so changing it by accident would break the UI without failing any backend logic.
+
+Simple code without logic (entities, DTOs, configuration) is not tested on its own.
 
 | What | How | Classes |
 |------|-----|---------|
