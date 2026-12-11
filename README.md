@@ -5,6 +5,8 @@
 Backend of a web app for electric car drivers in Great Britain: energy mix forecast,
 the cleanest charging window and charger reservations.
 
+Live app: http://51.68.140.22:10392
+
 Frontend repository: https://github.com/Dysky2/SpyroSoft_frontend
 
 ## Running
@@ -67,6 +69,7 @@ services:
     environment:
       DB_URL: jdbc:postgresql://dysky_spyrosoft_postgres:5432/spyrosoft
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      CLIENT_COOKIE_SECURE: "false"   # the app is served over plain HTTP, see "No HTTPS"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
       interval: 10s
@@ -80,7 +83,7 @@ services:
       dysky_spyrosoft_backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:10392:80"   # behind the HTTPS reverse proxy
+      - "10392:80"   # the only port open to the internet
 
 volumes:
   dysky_spyrosoft_postgres_data:
@@ -348,6 +351,13 @@ for validation errors, an `errors` map (field → message):
 
   Cost: backups and updates are my job, not the provider's. The next step would be a daily
   `pg_dump` from cron, copied off the server.
+- **No HTTPS: the app is served over plain HTTP on the server's IP and one port (10392).**
+  The frontend's nginx serves the static files and forwards `/api` to the backend inside the Docker
+  network, so the database and the backend are not reachable from the internet. I skipped a domain
+  and certificate to spend the time on the required features. Cost: traffic is not encrypted, so
+  the `client_id` cookie runs with `CLIENT_COOKIE_SECURE=false`. The next step would be a free domain
+  (e.g. DuckDNS) with Caddy in front of port 10392, which gets a certificate automatically, and
+  then turning `Secure` back on.
 - **CI builds the Docker image, the server only pulls it.** After the tests pass on `main`,
   GitHub Actions pushes `ghcr.io/dysky2/spyrosoft_backend` (tags `latest` and the commit SHA).
   The VPS runs `docker compose pull && docker compose up -d`, so it never compiles anything and only
