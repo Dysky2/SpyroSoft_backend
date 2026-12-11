@@ -136,9 +136,10 @@ Errors use RFC 9457 problem details with an extra `code` field and, for validati
 - **Two repositories**, each with its own tests, CI and Docker image; the HTTP API is the only link.
 - **Packages by feature**, calculations in plain classes without Spring, schema only through Flyway.
 - **Errors as RFC 9457 with a `code`**, so the frontend picks its own message without parsing text.
-- **PostgreSQL in a container on my own VPS** instead of Neon or Supabase. A VPS is cloud hosting too,
-  the whole app is deployed the same way, and the database is never suspended like on free plans.
-  Cost: backups are my job.
+- **Everything runs on my own VPS** (database, backend and frontend in one Docker Compose project)
+  instead of Render/Vercel for the app and Neon/Supabase for the database. A VPS is cloud hosting too:
+  the whole app is deployed and updated the same way, nothing is put to sleep like on free plans,
+  and the database is not reachable from the internet. Cost: backups and updates are my job.
 - **No HTTPS.** The app is served over plain HTTP on one port, so the cookie runs without `Secure`.
   I spent the time on the required features; the next step is a domain with Caddy in front.
 - **CI builds the image, the server only pulls it**, so only tested code is deployed.
